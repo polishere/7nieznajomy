@@ -1,0 +1,14 @@
+# Blueprint dla Render.com – darmowy hosting Node z obsługą WebSocketów
+services:
+  - type: web
+    name: goscina
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
