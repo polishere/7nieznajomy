@@ -35,6 +35,17 @@ npm run dev        # tryb developerski z automatycznym restartem
 npm test           # testy jednostkowe i integracyjne (node:test)
 ```
 
+### Dostęp z innych urządzeń w sieci (telefon, laptop)
+
+Serwer domyślnie nasłuchuje na wszystkich interfejsach (`HOST=0.0.0.0`), więc po `npm start`:
+
+1. Sprawdź adres IP komputera w sieci lokalnej:
+   - Windows: `ipconfig` → „Adres IPv4”, np. `192.168.1.23`
+   - macOS: `ipconfig getifaddr en0`
+   - Linux: `hostname -I`
+2. Na innym urządzeniu w tej samej sieci Wi-Fi otwórz `http://192.168.1.23:3000`.
+3. Jeśli strona się nie otwiera – zezwól Node.js w zaporze systemu (Windows pyta o to przy pierwszym uruchomieniu; wybierz „Sieci prywatne”).
+
 Docker:
 
 ```bash

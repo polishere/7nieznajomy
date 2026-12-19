@@ -65,7 +65,7 @@ export function createConnectionLimiter(max = config.maxConnectionsPerIp) {
   };
 }
 
-const CSP = [
+const CSP_BASE = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
@@ -78,22 +78,24 @@ const CSP = [
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
-  'upgrade-insecure-requests',
 ].join('; ');
+// Wymuszanie HTTPS tylko, gdy strona faktycznie działa po HTTPS –
+// inaczej w sieci lokalnej (http://192.168.x.x) przeglądarka nie wczytałaby plików.
+const CSP_SECURE = `${CSP_BASE}; upgrade-insecure-requests`;
 
 export function securityHeaders(req, res, next) {
   res.set({
-    'Content-Security-Policy': CSP,
+    'Content-Security-Policy': req.secure ? CSP_SECURE : CSP_BASE,
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
-    'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-origin',
     'Origin-Agent-Cluster': '?1',
   });
   if (req.secure) {
     res.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
+    res.set('Cross-Origin-Opener-Policy', 'same-origin');
   }
   next();
 }

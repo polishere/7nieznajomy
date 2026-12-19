@@ -32,6 +32,7 @@ test('nagłówki bezpieczeństwa i 404', async () => {
   assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(res.headers.get('x-powered-by'), null);
+  assert.doesNotMatch(res.headers.get('content-security-policy'), /upgrade-insecure-requests/, 'po HTTP nie wymuszamy HTTPS');
   assert.equal((await fetch(`${url}/nie-ma`)).status, 404);
   assert.equal((await fetch(`${url}/.env`)).status, 404);
 });
