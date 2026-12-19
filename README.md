@@ -42,6 +42,10 @@ docker build -t goscina .
 docker run -p 3000:3000 goscina
 ```
 
+### Deploy na Render (darmowo)
+
+Repozytorium zawiera `render.yaml`. Na [render.com](https://render.com): **New → Blueprint**, wybierz to repozytorium i gałąź – Render sam zbuduje i uruchomi aplikację (WebSockety działają na darmowym planie; usługa usypia po ~15 min bez ruchu, pierwsze wejście budzi ją w ok. 30–60 s).
+
 ### Zmienne środowiskowe
 
 | Zmienna | Domyślnie | Opis |
