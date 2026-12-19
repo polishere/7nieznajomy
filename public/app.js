@@ -1,6 +1,7 @@
 // Gościna – klient (ES module, bez frameworków)
 // Wszystkie treści od innych użytkowników wstawiane są przez textContent – brak XSS.
 import { io } from '/socket.io/socket.io.esm.min.js';
+import { createVideoCall } from '/video.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, props = {}, ...children) => {
@@ -114,6 +115,7 @@ function transition(fn) {
 
 function setView(view) {
   if (state.view === view) return;
+  if (view !== 'chat') video?.setAvailable(false);
   state.view = view;
   transition(() => {
     ui.app.dataset.view = view;
@@ -175,6 +177,7 @@ function renderRoomHeader() {
       ? `${plural(room.count, 'osoba', 'osoby', 'osób')} z ${room.limit} · jako ${state.nick}`
       : 'Anonimowa rozmowa 1:1';
   ui.invite.hidden = room.kind !== 'private';
+  video.setAvailable(room.kind === 'random' && !state.ended);
   ui.skipLabel.textContent = group ? 'Wyjdź' : state.ended ? 'Następny' : 'Rozłącz';
   ui.input.disabled = state.ended;
   ui.input.placeholder = state.ended ? 'Rozmowa zakończona' : 'Napisz wiadomość…';
@@ -227,6 +230,7 @@ function addEndCard(title, actions) {
   ui.messages.append(card);
   state.lastAuthor = null;
   scrollToBottom(true);
+  return card;
 }
 
 function renderTyping() {
@@ -424,6 +428,15 @@ async function saveNick(value, { silent = false } = {}) {
   return true;
 }
 
+// ---------------------------------------------------------------- wideo 1:1
+const video = createVideoCall({
+  socket,
+  toast,
+  system: addSystem,
+  card: addEndCard,
+  canUse: () => state.room?.kind === 'random' && !state.ended && state.view === 'chat',
+});
+
 // ---------------------------------------------------------------- motyw
 const THEMES = ['system', 'light', 'dark'];
 const THEME_LABEL = { system: 'systemowy', light: 'jasny', dark: 'ciemny' };
@@ -471,7 +484,8 @@ socket.on('disconnect', () => {
   if (state.view === 'chat') addSystem('Utracono połączenie z serwerem. Łączę ponownie…');
 });
 
-socket.on('hello', ({ nick, topics }) => {
+socket.on('hello', ({ nick, topics, iceServers }) => {
+  video.setIceServers(iceServers);
   if (!state.nick) {
     state.nick = nick;
     ui.nick.placeholder = nick;

@@ -125,3 +125,63 @@ test('limit połączeń na IP', async () => {
   assert.ok(results.includes('too-many-connections'));
   await close(...many);
 });
+
+test('wideo 1:1: sygnalizacja dopiero po zgodzie, tylko do partnera', async () => {
+  const a = await ready(client());
+  const b = await ready(client());
+  const joined = Promise.all([once(a, 'room:joined'), once(b, 'room:joined')]);
+  await ask(a, 'random:find');
+  await ask(b, 'random:find');
+  await joined;
+
+  // przed zgodą sygnały nie są przekazywane
+  let leaked = false;
+  b.on('video:signal', () => (leaked = true));
+  a.emit('video:signal', { type: 'offer', sdp: 'v=0' });
+  assert.equal((await ask(b, 'video:accept')).error, 'no-request', 'nie można zaakceptować bez prośby');
+
+  const request = once(b, 'video:request');
+  assert.deepEqual(await ask(a, 'video:request'), { ok: true, accepted: false });
+  await request;
+  assert.equal(leaked, false);
+
+  const accepted = once(a, 'video:accept');
+  assert.equal((await ask(b, 'video:accept')).ok, true);
+  await accepted;
+
+  const signal = once(b, 'video:signal');
+  a.emit('video:signal', { type: 'offer', sdp: 'v=0\r\n', evil: '<script>' });
+  assert.deepEqual(await signal, { type: 'offer', sdp: 'v=0\r\n' }, 'nadmiarowe pola są odrzucane');
+
+  const candidate = once(a, 'video:signal');
+  b.emit('video:signal', { type: 'candidate', candidate: { candidate: 'candidate:1 1 udp 1 1.2.3.4 5 typ host', sdpMid: '0', sdpMLineIndex: 0 } });
+  assert.equal((await candidate).candidate.sdpMid, '0');
+
+  const ended = once(b, 'video:end');
+  await ask(a, 'video:end');
+  await ended;
+  leaked = false;
+  a.emit('video:signal', { type: 'offer', sdp: 'v=0' });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(leaked, false, 'po zakończeniu wideo sygnały znów są blokowane');
+  await close(a, b);
+});
+
+test('wideo: jednoczesna prośba obu stron = zgoda; niedostępne w pokojach grupowych', async () => {
+  const a = await ready(client());
+  const b = await ready(client());
+  const joined = Promise.all([once(a, 'room:joined'), once(b, 'room:joined')]);
+  await ask(a, 'random:find');
+  await ask(b, 'random:find');
+  await joined;
+  const accepted = once(a, 'video:accept');
+  await ask(a, 'video:request');
+  assert.deepEqual(await ask(b, 'video:request'), { ok: true, accepted: true });
+  await accepted;
+  await close(a, b);
+
+  const c = await ready(client());
+  await ask(c, 'room:join-topic', { topic: 'ogolny' });
+  assert.equal((await ask(c, 'video:request')).error, 'no-room');
+  await close(c);
+});

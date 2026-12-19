@@ -130,7 +130,7 @@
 
   /* ---- czat ---- */
   .chat {
-    position: relative; display: grid; grid-template-rows: auto 1fr; min-block-size: 0;
+    position: relative; display: grid; grid-template-rows: auto auto 1fr; min-block-size: 0;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-l);
     backdrop-filter: blur(20px) saturate(1.4);
     box-shadow: var(--shadow);
@@ -428,6 +428,57 @@
   .code-display { font-size: 0.9rem; color: var(--muted); & strong { font-family: ui-monospace, monospace; letter-spacing: 0.12em; color: var(--text); font-size: 1.05rem; } }
   .dialog-actions { display: flex; justify-content: end; gap: 0.5rem; }
 
+  /* ---- wideo 1:1 ---- */
+  .video-stage {
+    position: relative; overflow: hidden;
+    block-size: clamp(14rem, 44dvh, 32rem);
+    background: oklch(0.12 0.02 290);
+    border-block-end: 1px solid var(--border);
+    @starting-style { block-size: 0; opacity: 0; }
+    transition: block-size 0.4s var(--ease-out), opacity 0.3s;
+  }
+  .video-remote {
+    position: absolute; inset: 0; display: grid; place-items: center; padding-block-end: 4.5rem;
+    & video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; filter: blur(32px) saturate(0.8); scale: 1.1; transition: filter 0.5s, scale 0.5s; }
+  }
+  .video-stage.revealed .video-remote video { filter: none; scale: 1; }
+  .video-shield {
+    position: relative; z-index: 1; display: none; justify-items: center; gap: 0.6rem; max-inline-size: 18rem;
+    padding: 1rem 1.25rem; text-align: center; color: white; font-size: 0.9rem;
+    border-radius: var(--radius); background: oklch(0 0 0 / 0.45); backdrop-filter: blur(8px);
+    & svg { inline-size: 1.75rem; block-size: 1.75rem; opacity: 0.9; }
+  }
+  .video-stage[data-state="live"]:not(.revealed) .video-shield { display: grid; }
+  .video-status {
+    position: relative; z-index: 1; color: oklch(1 0 0 / 0.85); font-weight: 600;
+    padding: 0.5rem 1rem; border-radius: 999px; background: oklch(0 0 0 / 0.35);
+    animation: blink 1.6s infinite;
+  }
+  .video-local {
+    position: absolute; z-index: 2; inset-block-start: 0.75rem; inset-inline-end: 0.75rem;
+    inline-size: clamp(5.5rem, 22%, 11rem); aspect-ratio: 3 / 4; object-fit: cover;
+    border-radius: 14px; border: 2px solid oklch(1 0 0 / 0.7); box-shadow: var(--shadow-l);
+    background: oklch(0.2 0.02 290); scale: -1 1; /* lustrzane odbicie jak w lusterku */
+    transition: opacity 0.3s;
+  }
+  .video-stage[data-cam-off] .video-local { opacity: 0.35; }
+  .video-controls {
+    position: absolute; z-index: 2; inset-block-end: 0.9rem; inset-inline: 0; margin-inline: auto;
+    display: flex; gap: 0.6rem; inline-size: fit-content;
+    padding: 0.4rem; border-radius: 999px; background: oklch(0 0 0 / 0.4); backdrop-filter: blur(12px);
+  }
+  .round-btn {
+    display: grid; place-items: center; inline-size: 2.9rem; block-size: 2.9rem;
+    border: 0; border-radius: 50%; color: white; background: oklch(1 0 0 / 0.16);
+    transition: background-color 0.2s, transform 0.2s var(--spring);
+    & svg { inline-size: 1.3rem; block-size: 1.3rem; }
+    &:hover { background: oklch(1 0 0 / 0.28); }
+    &:active { transform: scale(0.92); }
+    &[aria-pressed="false"] { background: white; color: oklch(0.2 0.02 290); }
+  }
+  .round-btn-danger { background: var(--danger); &:hover { background: oklch(from var(--danger) calc(l - 0.06) c h); } }
+  #video-btn[aria-pressed="true"] { background: var(--danger); color: white; }
+
   /* ---- toast ---- */
   .toast {
     position: fixed; inset-inline: 0; inset-block-start: max(1rem, env(safe-area-inset-top)); margin-inline: auto; z-index: 10;
@@ -453,6 +504,10 @@
   .chat { border-radius: 0; border-inline: 0; }
   .composer-skip kbd, .tips { display: none; }
   .composer-skip { padding-inline: 0.9rem; }
+  .video-stage { block-size: 40dvh; }
+  .video-local { inline-size: 4.75rem; }
+  .video-shield { padding: 0.6rem 0.9rem; gap: 0.4rem; & p { display: none; } & svg { display: none; } }
+  #video-btn span { display: none; }
 }
 
 /* ---- przejścia między ekranami ---- */

@@ -1,7 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { RoomManager, TOPIC_ROOMS } from './rooms.js';
 import {
+  parseIceServers,
   randomGuestNick,
+  sanitizeSignal,
   sanitizeCode,
   sanitizeMessage,
   sanitizeNick,
@@ -32,6 +34,7 @@ export function attachChat(io, { connectionLimit = config.maxConnectionsPerIp } 
   const connections = createConnectionLimiter(connectionLimit);
   /** @type {Map<string, {nick: string}>} */
   const users = new Map();
+  const iceServers = parseIceServers(process.env.ICE_SERVERS);
 
   // --- throttlowane rozgłoszenia --------------------------------------------
   const throttle = (fn, ms) => {
@@ -98,6 +101,9 @@ export function attachChat(io, { connectionLimit = config.maxConnectionsPerIp } 
     const generalLimit = createRateLimiter({ burst: 30, refillMs: 100 });
     const messageLimit = createRateLimiter({ burst: 8, refillMs: 1000 });
     const roomLimit = createRateLimiter({ burst: 6, refillMs: 2000 });
+    const videoLimit = createRateLimiter({ burst: 6, refillMs: 1500 });
+    // kandydaci ICE przychodzą seriami – osobny, hojniejszy budżet
+    const signalLimit = createRateLimiter({ burst: 80, refillMs: 100 });
     let violations = 0;
 
     const violation = () => {
@@ -106,7 +112,7 @@ export function attachChat(io, { connectionLimit = config.maxConnectionsPerIp } 
 
     // każde zdarzenie: ogólny limit + ack zawsze jako funkcja
     socket.use(([event, ...args], next) => {
-      if (!generalLimit()) {
+      if (event !== 'video:signal' && !generalLimit()) {
         violation();
         const ack = args.at(-1);
         if (typeof ack === 'function') ack({ ok: false, error: 'rate-limited' });
@@ -129,7 +135,7 @@ export function attachChat(io, { connectionLimit = config.maxConnectionsPerIp } 
       }
     };
 
-    socket.emit('hello', { nick: nickOf(socket.id), topics: rooms.topicSummary() });
+    socket.emit('hello', { nick: nickOf(socket.id), topics: rooms.topicSummary(), iceServers });
     socket.emit('online', io.engine.clientsCount);
     broadcastOnline();
 
@@ -219,6 +225,58 @@ export function attachChat(io, { connectionLimit = config.maxConnectionsPerIp } 
         nick: room.kind === 'random' ? null : nickOf(socket.id),
         isTyping: isTyping === true,
       });
+    });
+
+    // --- wideo 1:1 (WebRTC): serwer tylko przekazuje sygnalizację partnerowi ----
+    // Stan zgody trzymany na serwerze: bez akceptacji drugiej strony
+    // żadna sygnalizacja (a więc i obraz) nie zostanie przekazana.
+    const videoContext = () => {
+      const room = rooms.roomOf(socket.id);
+      if (room?.kind !== 'random') return null;
+      const partner = [...room.members].find((id) => id !== socket.id);
+      return partner ? { room, partner } : null;
+    };
+
+    socket.on('video:request', handler(videoLimit, (_p, reply) => {
+      const ctx = videoContext();
+      if (!ctx) return reply({ ok: false, error: 'no-room' });
+      const { room, partner } = ctx;
+      if (room.video?.state === 'active') return reply({ ok: false, error: 'video-active' });
+      if (room.video?.requester === partner) {
+        // obie strony poprosiły jednocześnie – traktujemy to jako zgodę
+        room.video = { state: 'active' };
+        io.to(partner).emit('video:accept');
+        return reply({ ok: true, accepted: true });
+      }
+      room.video = { state: 'pending', requester: socket.id };
+      io.to(partner).emit('video:request');
+      reply({ ok: true, accepted: false });
+    }));
+
+    socket.on('video:accept', handler(videoLimit, (_p, reply) => {
+      const ctx = videoContext();
+      if (!ctx || ctx.room.video?.requester !== ctx.partner) return reply({ ok: false, error: 'no-request' });
+      ctx.room.video = { state: 'active' };
+      io.to(ctx.partner).emit('video:accept');
+      reply({ ok: true });
+    }));
+
+    for (const event of ['video:decline', 'video:end']) {
+      socket.on(event, handler(null, (_p, reply) => {
+        const ctx = videoContext();
+        if (!ctx || !ctx.room.video) return reply({ ok: false, error: 'no-video' });
+        ctx.room.video = null;
+        io.to(ctx.partner).emit(event);
+        reply({ ok: true });
+      }));
+    }
+
+    socket.on('video:signal', (payload) => {
+      if (!signalLimit()) return violation();
+      const ctx = videoContext();
+      if (ctx?.room.video?.state !== 'active') return;
+      const signal = sanitizeSignal(payload);
+      if (signal.ok) io.to(ctx.partner).emit('video:signal', signal.value);
     });
 
     socket.on('disconnect', () => {

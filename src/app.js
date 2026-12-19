@@ -34,7 +34,7 @@ export function createApp(options = {}) {
 
   const io = new Server(server, {
     serveClient: true,
-    maxHttpBufferSize: 8 * 1024, // wiadomość ma max 1000 znaków
+    maxHttpBufferSize: 64 * 1024, // opis SDP połączenia wideo bywa kilkunastokilobajtowy
     pingTimeout: 20_000,
     pingInterval: 25_000,
     cors: { origin: false },

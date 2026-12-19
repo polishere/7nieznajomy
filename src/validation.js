@@ -80,3 +80,47 @@ export function generateCode(randomBytes) {
 export function randomGuestNick(randomInt) {
   return `Gość-${randomInt(1000, 10000)}`;
 }
+
+/**
+ * Wiadomość sygnalizacyjna WebRTC (offer/answer/candidate).
+ * Przepuszczamy tylko znane pola o ograniczonej długości.
+ */
+export function sanitizeSignal(value) {
+  if (!value || typeof value !== 'object') return { ok: false, error: 'invalid-signal' };
+  const { type } = value;
+  if ((type === 'offer' || type === 'answer') && typeof value.sdp === 'string' && value.sdp.length <= 30_000) {
+    return { ok: true, value: { type, sdp: value.sdp } };
+  }
+  if (type === 'candidate') {
+    const c = value.candidate;
+    if (c === null) return { ok: true, value: { type, candidate: null } }; // koniec kandydatów
+    if (
+      c && typeof c === 'object' &&
+      typeof c.candidate === 'string' && c.candidate.length <= 1000 &&
+      (c.sdpMid == null || (typeof c.sdpMid === 'string' && c.sdpMid.length <= 64)) &&
+      (c.sdpMLineIndex == null || (Number.isInteger(c.sdpMLineIndex) && c.sdpMLineIndex >= 0 && c.sdpMLineIndex < 64))
+    ) {
+      return {
+        ok: true,
+        value: { type, candidate: { candidate: c.candidate, sdpMid: c.sdpMid ?? null, sdpMLineIndex: c.sdpMLineIndex ?? null } },
+      };
+    }
+  }
+  return { ok: false, error: 'invalid-signal' };
+}
+
+/** Serwery ICE z env `ICE_SERVERS` (JSON) – np. własny TURN. */
+export function parseIceServers(raw) {
+  const fallback = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+  if (!raw) return fallback;
+  try {
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) throw new Error('nie jest tablicą');
+    return list
+      .filter((s) => s && (typeof s.urls === 'string' || Array.isArray(s.urls)))
+      .map(({ urls, username, credential }) => ({ urls, ...(username && { username }), ...(credential && { credential }) }));
+  } catch (err) {
+    console.warn('Nieprawidłowe ICE_SERVERS, używam domyślnych STUN:', err.message);
+    return fallback;
+  }
+}
